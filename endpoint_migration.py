@@ -1,5 +1,7 @@
 from contextlib import closing
 from database import get_connection, DB_PATH
+from security import consume_approval
+
 
 
 def register_device(serial_number, employee_id, device_name,
@@ -283,7 +285,8 @@ def schedule_pilot_migration(device_id, db_path=DB_PATH):
         "migration_status": "Pilot Scheduled"
     }
 
-def execute_migration(device_id, db_path=DB_PATH):
+def execute_migration(device_id, db_path=DB_PATH,
+                      approval_id=None):
 
     with closing(get_connection(db_path)) as conn:
         with conn:
@@ -320,6 +323,14 @@ def execute_migration(device_id, db_path=DB_PATH):
 
             if device["target_mdm"] != "Iru":
                 raise ValueError("Unexpected target MDM.")
+                
+            consume_approval(
+                conn,
+                approval_id,
+                "EXECUTE_MIGRATION",
+                f"Device #{device_id}",
+                {"device_id": device_id}
+            )
 
             conn.execute("""
                 UPDATE devices
@@ -464,7 +475,8 @@ def validate_migration(device_id, enrollment_verified,
     }
 
 
-def rollback_migration(device_id, reason, db_path=DB_PATH):
+def rollback_migration(device_id, reason, db_path=DB_PATH,
+                       approval_id=None):
 
     if not reason.strip():
         raise ValueError("Rollback reason is required.")
@@ -488,6 +500,17 @@ def rollback_migration(device_id, reason, db_path=DB_PATH):
 
             if device["current_mdm"] != "Iru":
                 raise ValueError("Unexpected current MDM.")
+
+            consume_approval(
+                conn,
+                approval_id,
+                "ROLLBACK_MIGRATION",
+                f"Device #{device_id}",
+                {
+                    "device_id": device_id,
+                    "reason": reason
+                }
+            )
 
             conn.execute("""
                 UPDATE devices

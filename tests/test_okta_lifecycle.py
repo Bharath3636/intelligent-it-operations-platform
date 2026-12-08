@@ -65,84 +65,46 @@ def test_application_provisioning(test_db, employee):
     }
 
 
-def test_employee_transfer(test_db, employee):
-    result = move_employee(
-        employee["email"],
-        "Finance",
-        "Financial Analyst",
-        db_path=test_db
-    )
-
-    assert result["new_department"] == "Finance"
-    assert result["status"] == "Transfer completed"
-    assert result["access_granted"] == ["Finance Portal"]
-    assert result["access_revoked"] == ["GitHub", "Jira"]
-    assert result["access_retained"] == ["Okta", "Slack"]
+def test_employee_transfer(test_db, employee, approve_operation):
+    result = move_employee(employee['email'], 'Finance', 'Financial Analyst', db_path=test_db, approval_id=approve_operation('EMPLOYEE_TRANSFER', employee['email'], {'email': employee['email'], 'new_department': 'Finance', 'new_role': 'Financial Analyst'}, test_db))
+    assert result['new_department'] == 'Finance'
+    assert result['status'] == 'Transfer completed'
+    assert result['access_granted'] == ['Finance Portal']
+    assert result['access_revoked'] == ['GitHub', 'Jira']
+    assert result['access_retained'] == ['Okta', 'Slack']
 
 
-def test_transfer_permissions(test_db, employee):
-    move_employee(
-        employee["email"],
-        "Finance",
-        "Financial Analyst",
-        db_path=test_db
-    )
-
+def test_transfer_permissions(test_db, employee, approve_operation):
+    move_employee(employee['email'], 'Finance', 'Financial Analyst', db_path=test_db, approval_id=approve_operation('EMPLOYEE_TRANSFER', employee['email'], {'email': employee['email'], 'new_department': 'Finance', 'new_role': 'Financial Analyst'}, test_db))
     with closing(get_connection(test_db)) as conn:
-        records = conn.execute("""
-            SELECT application FROM access_permissions
-            WHERE employee_id = ? AND status = 'Active'
-        """, (employee["employee_id"],)).fetchall()
-
-    assert {row["application"] for row in records} == {
-        "Okta", "Slack", "Finance Portal"
-    }
+        records = conn.execute("\n            SELECT application FROM access_permissions\n            WHERE employee_id = ? AND status = 'Active'\n        ", (employee['employee_id'],)).fetchall()
+    assert {row['application'] for row in records} == {'Okta', 'Slack', 'Finance Portal'}
 
 
-def test_offboarding(test_db, employee):
-    result = offboard_employee(
-        employee["email"],
-        db_path=test_db
-    )
-
-    assert result["status"] == "Offboarded"
-    assert result["total_revoked"] == 4
+def test_offboarding(test_db, employee, approve_operation):
+    result = offboard_employee(employee['email'], db_path=test_db, approval_id=approve_operation('EMPLOYEE_OFFBOARDING', employee['email'], {'email': employee['email']}, test_db))
+    assert result['status'] == 'Offboarded'
+    assert result['total_revoked'] == 4
 
 
-def test_zero_active_permissions(test_db, employee):
-    offboard_employee(employee["email"], db_path=test_db)
-
+def test_zero_active_permissions(test_db, employee, approve_operation):
+    offboard_employee(employee['email'], db_path=test_db, approval_id=approve_operation('EMPLOYEE_OFFBOARDING', employee['email'], {'email': employee['email']}, test_db))
     with closing(get_connection(test_db)) as conn:
-        count = conn.execute("""
-            SELECT COUNT(*) FROM access_permissions
-            WHERE employee_id = ? AND status = 'Active'
-        """, (employee["employee_id"],)).fetchone()[0]
-
+        count = conn.execute("\n            SELECT COUNT(*) FROM access_permissions\n            WHERE employee_id = ? AND status = 'Active'\n        ", (employee['employee_id'],)).fetchone()[0]
     assert count == 0
 
 
-def test_duplicate_offboarding(test_db, employee):
-    offboard_employee(employee["email"], db_path=test_db)
-
-    result = offboard_employee(
-        employee["email"],
-        db_path=test_db
-    )
-
-    assert result["status"] == "Already offboarded"
-    assert result["access_revoked"] == []
+def test_duplicate_offboarding(test_db, employee, approve_operation):
+    offboard_employee(employee['email'], db_path=test_db, approval_id=approve_operation('EMPLOYEE_OFFBOARDING', employee['email'], {'email': employee['email']}, test_db))
+    result = offboard_employee(employee['email'], db_path=test_db)
+    assert result['status'] == 'Already offboarded'
+    assert result['access_revoked'] == []
 
 
-def test_transfer_offboarded_employee(test_db, employee):
-    offboard_employee(employee["email"], db_path=test_db)
-
+def test_transfer_offboarded_employee(test_db, employee, approve_operation):
+    offboard_employee(employee['email'], db_path=test_db, approval_id=approve_operation('EMPLOYEE_OFFBOARDING', employee['email'], {'email': employee['email']}, test_db))
     with pytest.raises(ValueError):
-        move_employee(
-            employee["email"],
-            "Finance",
-            "Financial Analyst",
-            db_path=test_db
-        )
+        move_employee(employee['email'], 'Finance', 'Financial Analyst', db_path=test_db)
 
 
 def test_unknown_employee(test_db):
@@ -175,23 +137,9 @@ def test_invalid_email(test_db):
         )
 
 
-def test_lifecycle_audit_logging(test_db, employee):
-    move_employee(
-        employee["email"],
-        "Finance",
-        "Financial Analyst",
-        db_path=test_db
-    )
-
-    offboard_employee(employee["email"], db_path=test_db)
-
+def test_lifecycle_audit_logging(test_db, employee, approve_operation):
+    move_employee(employee['email'], 'Finance', 'Financial Analyst', db_path=test_db, approval_id=approve_operation('EMPLOYEE_TRANSFER', employee['email'], {'email': employee['email'], 'new_department': 'Finance', 'new_role': 'Financial Analyst'}, test_db))
+    offboard_employee(employee['email'], db_path=test_db, approval_id=approve_operation('EMPLOYEE_OFFBOARDING', employee['email'], {'email': employee['email']}, test_db))
     with closing(get_connection(test_db)) as conn:
-        records = conn.execute("""
-            SELECT action FROM audit_logs ORDER BY id
-        """).fetchall()
-
-    assert [row["action"] for row in records] == [
-        "EMPLOYEE_ONBOARDING",
-        "EMPLOYEE_TRANSFER",
-        "EMPLOYEE_OFFBOARDING"
-    ]
+        records = conn.execute("SELECT action FROM audit_logs WHERE actor = 'Okta Lifecycle Engine' ORDER BY id").fetchall()
+    assert [row['action'] for row in records] == ['EMPLOYEE_ONBOARDING', 'EMPLOYEE_TRANSFER', 'EMPLOYEE_OFFBOARDING']

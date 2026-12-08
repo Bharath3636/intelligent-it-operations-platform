@@ -1,5 +1,6 @@
 from contextlib import closing
 from database import get_connection, DB_PATH
+from security import consume_approval
 
 
 ROLE_ACCESS = {
@@ -97,7 +98,7 @@ def onboard_employee(name, email, department, role,
     }
 
 def move_employee(email, new_department, new_role,
-                  db_path=DB_PATH):
+                  db_path=DB_PATH, approval_id=None):
 
     email = email.strip().lower()
     new_department = new_department.strip()
@@ -122,6 +123,20 @@ def move_employee(email, new_department, new_role,
 
             if employee["status"] != "Active":
                 raise ValueError("Employee is not active.")
+
+
+            consume_approval(
+                conn,
+                approval_id,
+                "EMPLOYEE_TRANSFER",
+                email,
+                {
+                    "email": email,
+                    "new_department": new_department,
+                    "new_role": new_role
+                }
+            )
+
 
             employee_id = employee["id"]
             old_department = employee["department"]
@@ -233,7 +248,8 @@ if __name__ == "__main__":
         for key, value in employee.items():
             print(f"{key}: {value}")
 
-def offboard_employee(email, db_path=DB_PATH):
+def offboard_employee(email, db_path=DB_PATH,
+                       approval_id=None):
 
     email = email.strip().lower()
 
@@ -255,6 +271,16 @@ def offboard_employee(email, db_path=DB_PATH):
                     "status": "Already offboarded",
                     "access_revoked": []
                 }
+
+
+            consume_approval(
+                conn,
+                approval_id,
+                "EMPLOYEE_OFFBOARDING",
+                email,
+                {"email": email}
+            )
+
 
             employee_id = employee["id"]
 

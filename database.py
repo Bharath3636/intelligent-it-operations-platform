@@ -82,6 +82,31 @@ def initialize_database(db_path=DB_PATH):
                 created_at TEXT DEFAULT CURRENT_TIMESTAMP,
                 FOREIGN KEY (device_id) REFERENCES devices(id)
             );
+                        CREATE TABLE IF NOT EXISTS approvals (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                action TEXT NOT NULL,
+                resource TEXT NOT NULL,
+                payload TEXT NOT NULL DEFAULT '{}',
+                requested_by TEXT NOT NULL,
+                approved_by TEXT,
+                status TEXT NOT NULL DEFAULT 'Pending'
+                    CHECK (status IN (
+                        'Pending',
+                        'Approved',
+                        'Rejected',
+                        'Executed'
+                    )),
+                reason TEXT NOT NULL,
+                decision_notes TEXT,
+                created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+                decided_at TEXT,
+                executed_at TEXT,
+                CHECK (
+                    approved_by IS NULL
+                    OR approved_by <> requested_by
+                )
+            );
+
 
             CREATE TABLE IF NOT EXISTS audit_logs (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
