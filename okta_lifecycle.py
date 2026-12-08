@@ -140,6 +140,18 @@ def move_employee(email, new_department, new_role,
                 ROLE_ACCESS[new_department]
             )
 
+            if "Google Workspace" in current_access:
+                from google_workspace import DEPARTMENT_GROUPS
+
+                required_access.add("Google Workspace")
+                required_access.add(
+                    "Google Group: all-employees@example.com"
+                )
+
+                for group in DEPARTMENT_GROUPS[new_department]:
+                    required_access.add(f"Google Group: {group}")
+            
+
             revoke = current_access - required_access
             grant = required_access - current_access
             retain = current_access & required_access
